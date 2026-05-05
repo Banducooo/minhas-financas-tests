@@ -1,0 +1,171 @@
+name: Test Suite
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+jobs:
+  backend-unit:
+    name: Backend — Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Checkout both test repo (current) and app repo side by side
+          path: tests-repo
+
+      - name: Checkout application code
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.APP_REPO }}   # set as repo variable: owner/minhas-financas-api
+          path: api
+          token: ${{ secrets.APP_REPO_TOKEN }}
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Restore dependencies
+        working-directory: tests-repo/backend
+        run: dotnet restore MinhasFinancas.Unit.Tests/MinhasFinancas.Unit.Tests.csproj
+
+      - name: Run unit tests
+        working-directory: tests-repo/backend
+        run: |
+          dotnet test MinhasFinancas.Unit.Tests/ \
+            --no-restore \
+            --logger "trx;LogFileName=unit-results.trx" \
+            --results-directory ./TestResults \
+            -v normal
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-unit-results
+          path: tests-repo/backend/TestResults/unit-results.trx
+
+  backend-integration:
+    name: Backend — Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tests-repo
+
+      - name: Checkout application code
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.APP_REPO }}
+          path: api
+          token: ${{ secrets.APP_REPO_TOKEN }}
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Restore dependencies
+        working-directory: tests-repo/backend
+        run: dotnet restore MinhasFinancas.Integration.Tests/MinhasFinancas.Integration.Tests.csproj
+
+      - name: Run integration tests
+        working-directory: tests-repo/backend
+        run: |
+          dotnet test MinhasFinancas.Integration.Tests/ \
+            --no-restore \
+            --logger "trx;LogFileName=integration-results.trx" \
+            --results-directory ./TestResults \
+            -v normal
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-integration-results
+          path: tests-repo/backend/TestResults/integration-results.trx
+
+  frontend-unit:
+    name: Frontend — Unit Tests (Vitest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run unit tests with coverage
+        working-directory: frontend
+        run: npm run test:unit:coverage
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/
+
+  frontend-e2e:
+    name: Frontend — E2E Tests (Playwright)
+    runs-on: ubuntu-latest
+    # Requires the full application stack to be running.
+    # Set APP_DOCKER_COMPOSE_REPO variable and APP_REPO_TOKEN secret to enable.
+    if: ${{ vars.APP_DOCKER_COMPOSE_REPO != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tests-repo
+
+      - name: Checkout application (for docker-compose)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.APP_REPO }}
+          path: app
+          token: ${{ secrets.APP_REPO_TOKEN }}
+
+      - name: Start application stack
+        working-directory: app
+        run: docker compose up -d --wait
+        timeout-minutes: 5
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: tests-repo/frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: tests-repo/frontend
+        run: npm ci
+
+      - name: Install Playwright browsers
+        working-directory: tests-repo/frontend
+        run: npx playwright install --with-deps chromium firefox
+
+      - name: Run E2E tests
+        working-directory: tests-repo/frontend
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: tests-repo/frontend/playwright-report/
+
+      - name: Stop application stack
+        if: always()
+        working-directory: app
+        run: docker compose down

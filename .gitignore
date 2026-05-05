@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+*.coverage
+
+# Node / Frontend
+node_modules/
+coverage/
+playwright-report/
+test-results/
+dist/
+
+# Dados locais
+*.db
+*.db-shm
+*.db-wal
+
+# Editores
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

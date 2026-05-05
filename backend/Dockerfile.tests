@@ -1,0 +1,17 @@
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS test-runner
+
+WORKDIR /tests
+
+# Copiar projetos de teste
+COPY tests/backend/MinhasFinancas.Unit.Tests/ ./MinhasFinancas.Unit.Tests/
+COPY tests/backend/MinhasFinancas.Integration.Tests/ ./MinhasFinancas.Integration.Tests/
+COPY tests/backend/MinhasFinancas.Tests.sln ./
+
+# Copiar código da aplicação
+COPY api/ /api/
+
+# Restaurar dependências
+RUN dotnet restore MinhasFinancas.Tests.sln
+
+# Rodar testes
+CMD ["dotnet", "test", "MinhasFinancas.Tests.sln", "--logger", "trx", "--results-directory", "/TestResults", "-v", "normal"]
